@@ -492,6 +492,15 @@ func TestStaticURLMatches(t *testing.T) {
 		{"http://example.com:8080/foo", "http://example.com/", "prefix", false},
 		{"https://example.com:443/foo", "*.example.com/*", "glob", true},
 		{"http://example.com:80/foo", "example.com/*", "glob", true},
+		// a ":443"/":80" in the PATH or QUERY must NOT be treated as a default
+		// port and stripped. Only a port terminating the authority is redundant.
+		{"https://example.com/redirect?to=host:443", "https://example.com/redirect?to=host:443", "exact", true},
+		{"https://example.com/redirect?to=host:443", "https://example.com/redirect?to=host", "exact", false},
+		{"https://example.com/a:443", "https://example.com/a:443", "exact", true},
+		{"http://example.com/api?u=svc:80", "http://example.com/api?u=svc:80", "exact", true},
+		{"http://example.com/api?u=svc:80", "http://example.com/api?u=svc", "exact", false},
+		// the host port is still stripped even when the query also contains ":443"
+		{"https://example.com:443/x?to=y:443", "https://example.com/x?to=y:443", "exact", true},
 	}
 
 	for _, tc := range cases {

@@ -374,29 +374,36 @@ var globCache = struct {
 // and :80 for http. This prevents false-negative rule matches when an HTTP
 // client includes the redundant default port in the Host header.
 func stripDefaultPort(rawURL string) string {
-	// Fast path: no port present at all.
+	// Fast path: no scheme present at all.
 	if !strings.Contains(rawURL, "://") {
 		return rawURL
 	}
-	if strings.HasPrefix(rawURL, "https://") {
-		// Remove :443 immediately after the host and before / or end-of-string.
-		const prefix = "https://"
-		rest := rawURL[len(prefix):]
-		if i := strings.Index(rest, ":443"); i >= 0 {
-			after := rest[i+4:]
-			if after == "" || after[0] == '/' || after[0] == '?' || after[0] == '#' {
-				return prefix + rest[:i] + after
-			}
-		}
-	} else if strings.HasPrefix(rawURL, "http://") {
-		const prefix = "http://"
-		rest := rawURL[len(prefix):]
-		if i := strings.Index(rest, ":80"); i >= 0 {
-			after := rest[i+3:]
-			if after == "" || after[0] == '/' || after[0] == '?' || after[0] == '#' {
-				return prefix + rest[:i] + after
-			}
-		}
+
+	var prefix, port string
+	switch {
+	case strings.HasPrefix(rawURL, "https://"):
+		prefix, port = "https://", ":443"
+	case strings.HasPrefix(rawURL, "http://"):
+		prefix, port = "http://", ":80"
+	default:
+		return rawURL
+	}
+	rest := rawURL[len(prefix):]
+
+	// The default port is only redundant when it terminates the authority
+	// (host[:port]) component. The authority ends at the first '/', '?', or
+	// '#'; everything after that is path/query/fragment and must be left
+	// untouched. Searching the whole string instead would wrongly strip a
+	// ":443"/":80" that appears in the path or query, for example in
+	// "https://host/redirect?to=other:443" or "https://host/a:443".
+	authEnd := strings.IndexAny(rest, "/?#")
+	if authEnd < 0 {
+		authEnd = len(rest)
+	}
+	authority := rest[:authEnd]
+
+	if strings.HasSuffix(authority, port) {
+		return prefix + authority[:len(authority)-len(port)] + rest[authEnd:]
 	}
 	return rawURL
 }
